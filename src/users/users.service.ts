@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
 
 import { DatabaseService } from '../database/database.service';
@@ -15,23 +16,47 @@ export class UsersService {
 
   private pool = () => this.db.getPool();
 
-  async createUser(username: string, password: string, role = 'user') {
-    if (!username?.trim() || !password) {
-      throw new BadRequestException('Username and password are required');
+  async createUser(
+    username: string,
+    password: string,
+    role = 'customer',
+  ) {
+    const cleanUsername = username?.trim();
+
+    if (!cleanUsername || !password) {
+      throw new BadRequestException(
+        'Username and password are required',
+      );
+    }
+
+    if (role !== 'customer' && role !== 'admin') {
+      throw new BadRequestException('Invalid user role');
     }
 
     const hashed = await bcrypt.hash(password, 10);
 
-    const [result] = await this.pool().execute<ResultSetHeader>(
-      'INSERT INTO users (username, password, role) VALUES (?, ?, ?)',
-      [username.trim(), hashed, role],
-    );
+    try {
+      const [result] = await this.pool().execute<ResultSetHeader>(
+        'INSERT INTO users (username, password, role) VALUES (?, ?, ?)',
+        [cleanUsername, hashed, role],
+      );
 
-    return {
-      id: result.insertId,
-      username: username.trim(),
-      role,
-    };
+      return {
+        id: result.insertId,
+        username: cleanUsername,
+        role,
+      };
+    } catch (error) {
+      const dbError = error as { code?: string };
+
+      if (dbError.code === 'ER_DUP_ENTRY') {
+        throw new ConflictException(
+          'Username already exists. Please choose another username.',
+        );
+      }
+
+      throw error;
+    }
   }
 
   async findByUsername(username: string) {
@@ -97,6 +122,10 @@ export class UsersService {
     }
 
     if (partial.role !== undefined) {
+      if (!['customer', 'admin'].includes(partial.role)) {
+        throw new BadRequestException('Invalid user role');
+      }
+
       fields.push('role = ?');
       values.push(partial.role);
     }
@@ -111,29 +140,44 @@ export class UsersService {
 
     const sql = `UPDATE users SET ${fields.join(', ')} WHERE id = ?`;
 
-    await this.pool().execute<ResultSetHeader>(sql, values);
+    try {
+      await this.pool().execute<ResultSetHeader>(sql, values);
+    } catch (error) {
+      const dbError = error as { code?: string };
+
+      if (dbError.code === 'ER_DUP_ENTRY') {
+        throw new ConflictException(
+          'Username already exists. Please choose another username.',
+        );
+      }
+
+      throw error;
+    }
 
     return this.findById(id);
   }
 
- async deleteUser(id: number) {
-  await this.findById(id);
+  async deleteUser(id: number) {
+    await this.findById(id);
 
-  const [result] = await this.pool().execute<ResultSetHeader>(
-    'DELETE FROM users WHERE id = ?',
-    [id],
-  );
+    const [result] = await this.pool().execute<ResultSetHeader>(
+      'DELETE FROM users WHERE id = ?',
+      [id],
+    );
 
-  if (result.affectedRows === 0) {
-    throw new NotFoundException('User not found');
+    if (result.affectedRows === 0) {
+      throw new NotFoundException('User not found');
+    }
+
+    return {
+      message: 'User deleted successfully',
+    };
   }
 
-  return {
-    message: 'User deleted successfully',
-  };
-}
-
-  async setRefreshToken(id: number, refreshToken: string | null) {
+  async setRefreshToken(
+    id: number,
+    refreshToken: string | null,
+  ) {
     const [result] = await this.pool().execute<ResultSetHeader>(
       'UPDATE users SET refresh_token = ? WHERE id = ?',
       [refreshToken, id],

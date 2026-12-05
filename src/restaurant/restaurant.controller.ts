@@ -1,66 +1,51 @@
-
 import {
-  Controller,
-  Get,
-  Post,
-  Put,
-  Delete,
-  Body,
-  Param,
+  Controller, Get, Post, Put, Delete, Body, Param, UseGuards,
 } from '@nestjs/common';
-
 import { RestaurantService } from './restaurant.service';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
 
 @Controller('restaurant')
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class RestaurantController {
-  constructor(
-    private readonly restaurantService: RestaurantService,
-  ) {}
+  constructor(private readonly service: RestaurantService) {}
 
-  // GET ALL
   @Get()
   getAll() {
-    return this.restaurantService.getAll();
+    return this.service.getAll();
   }
 
-  // GET ONE
   @Get(':id')
   getOne(@Param('id') id: string) {
-    return this.restaurantService.getOne(Number(id));
+    return this.service.getOne(Number(id));
   }
 
-  // POST
   @Post()
-  create(
-    @Body()
-    body: {
-      restaurant_name: string;
-      phone?: string;
-      address?: string;
-      status?: string;
-    },
-  ) {
-    return this.restaurantService.create(body);
+  @Roles('admin')
+  create(@Body() body: {
+    restaurant_name: string;
+    phone?: string;
+    address?: string;
+    status?: string;
+  }) {
+    return this.service.create(body);
   }
 
-  // PUT
   @Put(':id')
-  update(
-    @Param('id') id: string,
-    @Body()
-    body: {
-      restaurant_name?: string;
-      phone?: string;
-      address?: string;
-      status?: string;
-    },
-  ) {
-    return this.restaurantService.update(Number(id), body);
+  @Roles('admin')
+  update(@Param('id') id: string, @Body() body: {
+    restaurant_name?: string;
+    phone?: string;
+    address?: string;
+    status?: string;
+  }) {
+    return this.service.update(Number(id), body);
   }
 
-  // DELETE
   @Delete(':id')
+  @Roles('admin')
   delete(@Param('id') id: string) {
-    return this.restaurantService.delete(Number(id));
+    return this.service.delete(Number(id));
   }
 }

@@ -1,5 +1,11 @@
 
-import { Controller, Post, Body } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Body,
+  UnauthorizedException,
+} from '@nestjs/common';
+
 import { AuthService } from './auth.service';
 import { UsersService } from '../users/users.service';
 
@@ -10,18 +16,18 @@ export class AuthController {
     private usersService: UsersService,
   ) {}
 
-  // Register
   @Post('register')
   async register(
     @Body() body: { username: string; password: string },
   ) {
+    // Public registration always creates a customer.
     return this.usersService.createUser(
       body.username,
       body.password,
+      'customer',
     );
   }
 
-  // Login
   @Post('login')
   async login(
     @Body() body: { username: string; password: string },
@@ -32,25 +38,19 @@ export class AuthController {
     );
 
     if (!user) {
-      return { error: 'Invalid credentials' };
+      throw new UnauthorizedException('Invalid username or password');
     }
 
     return this.authService.login(user);
   }
 
-  // Logout
   @Post('logout')
-  async logout(
-    @Body() body: { userId: number },
-  ) {
+  async logout(@Body() body: { userId: number }) {
     return this.authService.logout(body.userId);
   }
 
-  // Refresh Token
   @Post('refresh')
-  async refresh(
-    @Body() body: { refreshToken: string },
-  ) {
+  async refresh(@Body() body: { refreshToken: string }) {
     return this.authService.refreshTokens(body.refreshToken);
   }
 }
