@@ -2,7 +2,6 @@
 import {
   Controller,
   Get,
-  Post,
   Put,
   Delete,
   Body,
@@ -12,38 +11,38 @@ import {
 
 import { UsersService } from './users.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
 
 @Controller('users')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('admin')
 export class UsersController {
   constructor(private usersService: UsersService) {}
 
-  // GET - temporarily public, no JWT required
   @Get()
   async getAll() {
     return this.usersService.getAll();
   }
 
-  @UseGuards(JwtAuthGuard)
   @Get(':id')
   async getOne(@Param('id') id: string) {
     return this.usersService.findById(+id);
   }
 
-  @Post()
-  async create(@Body() body: { username: string; password: string }) {
-    return this.usersService.createUser(body.username, body.password);
-  }
-
-  @UseGuards(JwtAuthGuard)
   @Put(':id')
   async update(
     @Param('id') id: string,
-    @Body() body: { username?: string; password?: string; role?: string },
+    @Body()
+    body: {
+      username?: string;
+      password?: string;
+      role?: string;
+    },
   ) {
     return this.usersService.updateUser(+id, body);
   }
 
-  @UseGuards(JwtAuthGuard)
   @Delete(':id')
   async remove(@Param('id') id: string) {
     return this.usersService.deleteUser(+id);
